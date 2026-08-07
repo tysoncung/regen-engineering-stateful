@@ -1,0 +1,7 @@
+module: billing
+stack: node
+knowledge_version: pending
+generated_by: hand-written
+generated_at: 2026-08-07
+drift: none
+implementation_paths: [impl/node]

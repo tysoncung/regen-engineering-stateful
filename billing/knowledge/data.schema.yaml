@@ -1,0 +1,170 @@
+# The logical data model. REP-0005.
+#
+# Version 5, reached through four recorded migrations. Read those in order
+# before this file if you want to know why anything is shaped the way it is:
+# three of the four fields that look odd here are odd because of something that
+# happened to real rows.
+version: 5
+
+description: >
+  Subscribers, the plans they can be on, the subscriptions that put them there,
+  and the payment methods they hold. One module, one SQLite file.
+
+entities:
+  subscriber:
+    description: A person or organisation that can hold subscriptions.
+    identity: [id]
+    fields:
+      - name: id
+        type: uuid
+        nullable: false
+      - name: given_name
+        type: string
+        nullable: true
+        since: 2
+        description: >
+          Nullable, unlike family_name, because MIG-001 could not always
+          recover one. A subscriber recorded as a single word before that
+          migration has a family_name and no given_name, and that is a real
+          state rather than a defect.
+      - name: family_name
+        type: string
+        nullable: false
+        since: 2
+        description: >
+          Always present. Where the pre-migration name could not be split, the
+          whole of it landed here, on the grounds that addressing someone by
+          too much of their name is a smaller failure than addressing them by
+          the wrong part of it.
+      - name: email
+        type: string
+        nullable: false
+        unique: true
+      - name: status
+        type: enum
+        values: [active, cancelled]
+        nullable: false
+      - name: created_at
+        type: timestamp
+        nullable: false
+    invariants:
+      - Email is unique across all subscribers, cancelled ones included.
+      - A cancelled subscriber has no subscription in status active.
+
+  plan:
+    description: A named price a subscription can be on.
+    identity: [id]
+    fields:
+      - name: id
+        type: uuid
+        nullable: false
+      - name: code
+        type: string
+        nullable: false
+        unique: true
+        description: The stable public identifier, safe to put in a URL or an email.
+      - name: name
+        type: string
+        nullable: false
+      - name: monthly_price_minor
+        type: integer
+        nullable: false
+        description: >
+          Minor units, so pence rather than pounds. Integer because money in a
+          float is a defect waiting for a rounding boundary.
+      - name: currency
+        type: enum
+        values: [GBP, USD, EUR]
+        nullable: false
+        since: 3
+        description: >
+          Implicit until MIG-002, when it stopped being safe to assume. Every
+          row predating that migration is GBP, which was true and was written
+          down nowhere.
+    invariants:
+      - monthly_price_minor is zero or more. A free plan is legitimate; a negative one is not.
+
+  subscription:
+    description: A subscriber on a plan, for a period.
+    identity: [id]
+    fields:
+      - name: id
+        type: uuid
+        nullable: false
+      - name: subscriber_id
+        type: uuid
+        nullable: false
+      - name: plan_id
+        type: uuid
+        nullable: false
+      - name: status
+        type: enum
+        values: [active, ended]
+        nullable: false
+      - name: started_at
+        type: timestamp
+        nullable: false
+      - name: ended_at
+        type: timestamp
+        nullable: true
+    invariants:
+      - status is ended if and only if ended_at is set.
+      - A subscriber holds at most one subscription in status active.
+      - >
+        The price of a subscription is the price of its plan, read at the time
+        of asking. Until MIG-004 a copy was stored on the subscription and the
+        two disagreed, which is why the copy is gone.
+
+  payment_method:
+    description: A way of taking money from a subscriber.
+    identity: [id]
+    fields:
+      - name: id
+        type: uuid
+        nullable: false
+        since: 4
+      - name: subscriber_id
+        type: uuid
+        nullable: false
+        since: 4
+      - name: last4
+        type: string
+        nullable: false
+        since: 4
+        description: The last four digits. No card number is stored, here or anywhere.
+      - name: is_default
+        type: boolean
+        nullable: false
+        since: 4
+      - name: added_at
+        type: timestamp
+        nullable: false
+        since: 4
+    invariants:
+      - >
+        A subscriber with at least one payment method has exactly one where
+        is_default is true. Not expressible as a column constraint, and the
+        implementation is responsible for it.
+
+relationships:
+  - from: subscription
+    to: subscriber
+    cardinality: many-to-one
+    on_delete: restrict
+    description: Subscribers are cancelled, never deleted, so a delete reaching here means something upstream is wrong.
+
+  - from: subscription
+    to: plan
+    cardinality: many-to-one
+    on_delete: restrict
+    description: >
+      A plan with any subscription, ended ones included, cannot be deleted.
+      Ended subscriptions are the billing history and must stay readable.
+
+  - from: payment_method
+    to: subscriber
+    cardinality: many-to-one
+    on_delete: cascade
+    description: >
+      Many-to-one since MIG-003. It was one-to-one before that, held as a column
+      on the subscriber, which is the shape that could not survive a second card.

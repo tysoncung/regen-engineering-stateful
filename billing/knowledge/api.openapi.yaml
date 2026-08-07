@@ -1,0 +1,241 @@
+openapi: 3.1.0
+info:
+  title: billing
+  version: '5'
+  description: >
+    Authoritative wire format. Where the overview's prose table disagrees with
+    this file, this file is right and the table is a bug (REP-0002).
+
+paths:
+  /health:
+    get:
+      summary: Liveness
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, schema_version]
+                properties:
+                  ok: { type: boolean }
+                  schema_version:
+                    type: integer
+                    description: The version the database is actually at, having run the chain.
+
+  /subscribers:
+    post:
+      summary: Create a subscriber
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [family_name, email]
+              properties:
+                given_name: { type: string, nullable: true }
+                family_name: { type: string }
+                email: { type: string }
+      responses:
+        '201': { $ref: '#/components/responses/Subscriber' }
+        '400': { $ref: '#/components/responses/Error' }
+        '409':
+          description: Email already belongs to a subscriber, cancelled ones included (BR-001)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /subscribers/{id}:
+    get:
+      summary: Read a subscriber with their subscription and payment methods
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { $ref: '#/components/responses/Subscriber' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /subscribers/{id}/cancel:
+    post:
+      summary: Cancel a subscriber, ending any active subscription (BR-003)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { $ref: '#/components/responses/Subscriber' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /subscribers/{id}/payment-methods:
+    post:
+      summary: Add a payment method
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [last4]
+              properties:
+                last4: { type: string, pattern: '^[0-9]{4}$' }
+                make_default: { type: boolean, default: false }
+      responses:
+        '201': { $ref: '#/components/responses/PaymentMethod' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /payment-methods/{id}:
+    delete:
+      summary: Remove a payment method, promoting a new default if needed (BR-005)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        '204': { description: Removed }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /plans:
+    get:
+      summary: List plans
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Plan' }
+    post:
+      summary: Create a plan
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, name, monthly_price_minor, currency]
+              properties:
+                code: { type: string }
+                name: { type: string }
+                monthly_price_minor: { type: integer, minimum: 0 }
+                currency: { type: string, enum: [GBP, USD, EUR] }
+      responses:
+        '201':
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Plan' }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /subscriptions:
+    post:
+      summary: Start a subscription
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [subscriber_id, plan_code]
+              properties:
+                subscriber_id: { type: string }
+                plan_code: { type: string }
+      responses:
+        '201': { $ref: '#/components/responses/Subscription' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409':
+          description: Subscriber already has an active subscription (BR-002), or is cancelled
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /subscriptions/{id}/end:
+    post:
+      summary: End a subscription
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { $ref: '#/components/responses/Subscription' }
+        '404': { $ref: '#/components/responses/Error' }
+
+components:
+  responses:
+    Subscriber:
+      description: A subscriber
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Subscriber' }
+    Subscription:
+      description: A subscription
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Subscription' }
+    PaymentMethod:
+      description: A payment method
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/PaymentMethod' }
+    Error:
+      description: Something was wrong
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+
+    Subscriber:
+      type: object
+      required: [id, given_name, family_name, email, status, created_at, subscription, payment_methods]
+      properties:
+        id: { type: string }
+        given_name:
+          type: [string, 'null']
+          description: Null is a real state, not an error. See MIG-001.
+        family_name: { type: string }
+        email: { type: string }
+        status: { type: string, enum: [active, cancelled] }
+        created_at: { type: string }
+        subscription:
+          oneOf:
+            - { $ref: '#/components/schemas/Subscription' }
+            - type: 'null'
+          description: The active one, or null. Ended subscriptions are not returned here.
+        payment_methods:
+          type: array
+          items: { $ref: '#/components/schemas/PaymentMethod' }
+
+    Plan:
+      type: object
+      required: [id, code, name, monthly_price_minor, currency]
+      properties:
+        id: { type: string }
+        code: { type: string }
+        name: { type: string }
+        monthly_price_minor: { type: integer }
+        currency: { type: string, enum: [GBP, USD, EUR] }
+
+    Subscription:
+      type: object
+      required: [id, subscriber_id, plan_code, status, started_at, ended_at, monthly_price_minor, currency]
+      properties:
+        id: { type: string }
+        subscriber_id: { type: string }
+        plan_code: { type: string }
+        status: { type: string, enum: [active, ended] }
+        started_at: { type: string }
+        ended_at: { type: [string, 'null'] }
+        monthly_price_minor:
+          type: integer
+          description: >
+            Read from the plan at the time of asking, never stored on the
+            subscription (BR-004). The same subscription returns a different
+            number after its plan's price changes.
+        currency: { type: string, enum: [GBP, USD, EUR] }
+
+    PaymentMethod:
+      type: object
+      required: [id, last4, is_default, added_at]
+      properties:
+        id: { type: string }
+        last4: { type: string }
+        is_default: { type: boolean }
+        added_at: { type: string }
