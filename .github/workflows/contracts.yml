@@ -29,3 +29,25 @@ jobs:
 
       - name: Vacuity, every scenario must fail against a wrong service
         run: node contracts/vacuity.mjs
+
+      - name: Stateful, contracts against rows this service did not create
+        run: node contracts/stateful.mjs
+
+      # The demonstration, run as a test so it cannot quietly stop being true.
+      # fixtures/wrong wipes the database at startup and passes all eighteen
+      # ordinary scenarios. If it ever stops failing here, this suite has lost
+      # the only thing it checks that the ordinary one cannot.
+      - name: The stateful test must fail on an implementation that destroys data
+        run: |
+          if node contracts/stateful.mjs --impl fixtures/wrong/server.mjs > /dev/null 2>&1; then
+            echo "The stateful test passed an implementation that wipes the database."
+            exit 1
+          fi
+          echo "Correctly failed."
+
+      - name: ...and the ordinary suite must still pass it, which is the point
+        run: |
+          D=$(mktemp -d)
+          PORT=8096 BILLING_DB="$D/w.db" node --no-warnings fixtures/wrong/server.mjs > /dev/null 2>&1 &
+          sleep 3
+          node contracts/run.mjs --base http://127.0.0.1:8096

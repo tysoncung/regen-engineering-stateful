@@ -24,6 +24,37 @@ eighteen on its first run: two asserted a flag the service had just echoed back,
 and one asserted a version number any service could claim. All three passed
 against a straw implementation that stored nothing at all.
 
+## The result this system exists to produce
+
+`fixtures/wrong/server.mjs` is the real implementation with **one change**:
+instead of running the migration chain, it creates the current schema at startup,
+dropping whatever was there. That is not a strawman. "Create the schema on
+startup" is among the most natural things a regenerating agent writes, especially
+from a data schema that describes version 5 as a finished shape.
+
+| | |
+|---|---|
+| `node contracts/run.mjs` | **18/18 pass** |
+| `node contracts/stateful.mjs` | **1/9 pass** |
+
+Same code. The ordinary suite cannot see the defect, and not through any
+weakness in its scenarios: every one of them starts from an empty database,
+where having just wiped it is indistinguishable from having just created it. The
+service is otherwise flawless. It serves every endpoint correctly and enforces
+every rule, on the wreckage.
+
+The one stateful assertion it passes is the schema version, because it writes a
+plausible row into the migration table. Even that is a claim a service can make
+about itself.
+
+```bash
+node contracts/stateful.mjs                                # populate, restart, read
+node contracts/stateful.mjs --impl fixtures/wrong/server.mjs   # exits 1
+```
+
+Both halves of that comparison run in CI, so the demonstration cannot quietly
+stop being true.
+
 ## What it is built to make awkward
 
 Four migrations, chosen because each is a case that only exists once there are

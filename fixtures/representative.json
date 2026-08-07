@@ -1,0 +1,39 @@
+{
+  "_": "Data for billing/knowledge/fixtures.md. Every row there is justified by a rule or a migration; read that file before changing this one.",
+  "plans": [
+    { "code": "standard", "name": "Standard", "monthly_price_minor": 1200, "currency": "GBP",
+      "_": "Priced at 1200 now. One subscriber below started when it was 900, which is BR-004's case." },
+    { "code": "reduced", "name": "Reduced", "monthly_price_minor": 0, "currency": "GBP",
+      "_": "A free plan. The data schema says zero is legitimate and negative is not." }
+  ],
+  "subscribers": [
+    { "given_name": null, "family_name": "Prince", "email": "prince@example.com",
+      "_": "MIG-001 backfill: a single-word name goes entirely to family_name.",
+      "plan_code": "standard", "payment_methods": [{ "last4": "4242", "default": true }] },
+
+    { "given_name": "Maria Consuelo", "family_name": "Garcia", "email": "maria@example.com",
+      "_": "MIG-001 split a three-space name at the last space. May be wrong for this person.",
+      "plan_code": "standard", "payment_methods": [{ "last4": "1881", "default": true }] },
+
+    { "given_name": "Grace", "family_name": "Hopper", "email": "grace@example.com",
+      "_": "BR-003: cancelled, and the ended subscription and payment method both survive.",
+      "plan_code": "standard", "cancel": true, "payment_methods": [{ "last4": "0005", "default": true }] },
+
+    { "given_name": "Ada", "family_name": "Lovelace", "email": "ada@example.com",
+      "_": "BR-005: three methods, default neither newest nor oldest.",
+      "plan_code": "reduced",
+      "payment_methods": [
+        { "last4": "1111", "default": false },
+        { "last4": "2222", "default": true },
+        { "last4": "3333", "default": false }
+      ] },
+
+    { "given_name": "Alan", "family_name": "Turing", "email": "alan@example.com",
+      "_": "No payment methods. Exactly-one-default must mean zero here.",
+      "plan_code": "reduced", "payment_methods": [] },
+
+    { "given_name": "Katherine", "family_name": "Johnson", "email": "katherine@example.com",
+      "_": "No subscription at all. A subscriber is a person, not a subscription.",
+      "payment_methods": [{ "last4": "9999", "default": true }] }
+  ]
+}
