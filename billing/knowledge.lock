@@ -1,6 +1,6 @@
 module: billing
 stack: node
-knowledge_version: pending
+knowledge_version: 0f5fa0d
 generated_by: hand-written
 generated_at: 2026-08-07
 drift: none
