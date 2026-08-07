@@ -27,6 +27,12 @@ jobs:
       - name: Contracts
         run: node contracts/run.mjs
 
+      # The same contracts from a second language, sharing no code with the
+      # first runner. If the contract vocabulary ever drifts towards JavaScript,
+      # this is what notices.
+      - name: The same contracts, run from Python
+        run: python3 contracts/python/run.py
+
       - name: Vacuity, every scenario must fail against a wrong service
         run: node contracts/vacuity.mjs
 
