@@ -22,7 +22,7 @@ jobs:
           node-version: '22'
 
       - name: Validate the knowledge tree
-        run: npx -p regen-engineering-schema@^0.8.0 regen-validate .
+        run: npx -p regen-engineering-schema@^0.8.2 regen-validate .
 
       - name: Contracts
         run: node contracts/run.mjs
