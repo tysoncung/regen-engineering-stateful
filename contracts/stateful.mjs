@@ -16,8 +16,19 @@
 //
 // Run with no arguments and both A and B are the current implementation, which
 // is a regression test rather than a regeneration test: it proves the harness
-// works and that the service can restart against its own data. Pass --impl to
-// judge a genuinely regenerated implementation, which is the real use.
+// works and that the service can restart against its own data.
+//
+// For a real Regeneration Test the two halves have to run at different times,
+// because the implementation that populates the database is the one about to be
+// deleted. So they split:
+//
+//   --populate <db>   run the fixture through the CURRENT implementation and
+//                     leave the database behind. Do this before deleting it.
+//   --judge <db>      start an implementation against that database and assert
+//                     over rows it did not create. Do this after regenerating.
+//
+// Keep <db> outside the repository. The whole point is that it survives the
+// implementation being deleted.
 //
 // The assertions below are deliberately about **pre-existing rows**. Anything a
 // scenario creates for itself would pass on an empty database and belongs in
@@ -34,6 +45,13 @@ const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(HERE, '..')
 const argv = process.argv.slice(2)
 const implArg = argv.indexOf('--impl') === -1 ? null : resolve(argv[argv.indexOf('--impl') + 1])
+const populateArg = argv.indexOf('--populate') === -1 ? null : resolve(argv[argv.indexOf('--populate') + 1])
+const judgeArg = argv.indexOf('--judge') === -1 ? null : resolve(argv[argv.indexOf('--judge') + 1])
+
+if (populateArg && judgeArg) {
+  console.error('Pass --populate or --judge, not both. They are meant to run at different times.')
+  process.exit(2)
+}
 const CURRENT = join(ROOT, 'impl', 'node', 'server.mjs')
 const WRITER = CURRENT
 const READER = implArg ?? CURRENT
@@ -53,8 +71,12 @@ const freePort = () =>
     })
   })
 
-const workdir = mkdtempSync(join(tmpdir(), 'billing-stateful-'))
-const DB = join(workdir, 'billing.db')
+// A caller-supplied database persists; a generated one is temporary. The
+// distinction matters because the persisted case is the one that survives the
+// implementation being deleted, which is the entire point.
+const persisted = populateArg ?? judgeArg
+const workdir = persisted ? dirname(persisted) : mkdtempSync(join(tmpdir(), 'billing-stateful-'))
+const DB = persisted ?? join(workdir, 'billing.db')
 
 async function start(entrypoint) {
   const port = await freePort()
@@ -91,12 +113,22 @@ const fixture = JSON.parse(readFileSync(join(ROOT, 'fixtures', 'representative.j
 
 console.log('Stateful Regeneration Test')
 console.log(`  writer  ${WRITER.replace(ROOT + '/', '')}`)
-console.log(`  reader  ${READER.replace(ROOT + '/', '')}${implArg ? '' : '   (same implementation: this is a regression test, not a regeneration test)'}`)
+console.log(`  reader  ${READER.replace(ROOT + '/', '')}${implArg || judgeArg ? '' : '   (same implementation: this is a regression test, not a regeneration test)'}`)
 console.log()
 
+const IDS = join(workdir, 'ids.json')
 const writerIds = {}
-const writer = await start(WRITER)
-{
+
+if (judgeArg) {
+  if (!existsSync(IDS)) {
+    console.error(`No ids.json beside ${DB}. Run --populate first, with the implementation that is about to be replaced.`)
+    process.exit(2)
+  }
+  console.log('Skipping population: judging an existing database.\n')
+}
+
+const writer = judgeArg ? null : await start(WRITER)
+if (!judgeArg) {
   const call = api(writer.base)
   for (const p of fixture.plans) {
     await call('POST', '/plans', { code: p.code, name: p.name, monthly_price_minor: p.monthly_price_minor, currency: p.currency })
@@ -127,11 +159,22 @@ const writer = await start(WRITER)
 // The writer's ids are handed to the reader deliberately. A caller in the real
 // world holds ids it was given earlier and expects them to still mean something,
 // which is exactly the guarantee under test.
-writeFileSync(join(workdir, 'ids.json'), JSON.stringify(writerIds, null, 2))
-writer.child.kill()
-await new Promise((r) => setTimeout(r, 300))
-console.log(`Populated ${DB.replace(workdir, '<tmp>')} with ${fixture.subscribers.length} subscriber(s).`)
-console.log('Writer stopped. Everything below is read by a service that did not create any of it.\n')
+if (writer) {
+  writeFileSync(IDS, JSON.stringify(writerIds, null, 2))
+  writer.child.kill()
+  await new Promise((r) => setTimeout(r, 300))
+  console.log(`Populated ${DB} with ${fixture.subscribers.length} subscriber(s).`)
+}
+
+if (populateArg) {
+  console.log(`\nIds written to ${IDS}.`)
+  console.log('\nThe database now exists independently of the implementation that made it.')
+  console.log('Delete the implementation, regenerate it from the knowledge alone, then:')
+  console.log(`\n  node contracts/stateful.mjs --judge ${DB}\n`)
+  process.exit(0)
+}
+
+console.log('Everything below is read by a service that did not create any of it.\n')
 
 // ------------------------------------------------------------------- judge
 
@@ -155,7 +198,7 @@ const eq = (actual, expected, what) => {
   if (JSON.stringify(actual) !== JSON.stringify(expected))
     throw new Error(`${what}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`)
 }
-const ids = new Map(Object.entries(JSON.parse(readFileSync(join(workdir, 'ids.json'), 'utf8'))))
+const ids = new Map(Object.entries(JSON.parse(readFileSync(IDS, 'utf8'))))
 
 await check('the schema version survives a restart against an existing database', async () => {
   const r = await call('GET', '/health')
@@ -221,7 +264,9 @@ await check('a subscriber with no subscription is still a subscriber', async () 
 })
 
 reader.child.kill()
-rmSync(workdir, { recursive: true, force: true })
+// Only clean up a directory this script created. A caller-supplied database is
+// theirs, and deleting it would destroy the evidence mid-experiment.
+if (!persisted) rmSync(workdir, { recursive: true, force: true })
 
 console.log()
 console.log(`${passed}/${passed + failures.length} assertions passed against rows this service did not create.`)

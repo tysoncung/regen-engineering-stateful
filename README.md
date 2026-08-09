@@ -55,6 +55,20 @@ node contracts/stateful.mjs --impl fixtures/wrong/server.mjs   # exits 1
 Both halves of that comparison run in CI, so the demonstration cannot quietly
 stop being true.
 
+## What has not been done
+
+**The Regeneration Test has never been run on this system.** The harness works
+and has been exercised with the same implementation on both sides, which proves
+the plumbing and proves nothing about the knowledge. The
+[Trigger says so every week](https://github.com/tysoncung/regen-engineering-stateful/issues/1)
+and it is right.
+
+[REGENERATION-TEST.md](REGENERATION-TEST.md) is the protocol, and it is runnable
+in about an hour by anyone who did not write this code. The reason it is a
+protocol rather than a result is that the person who built this cannot run it
+honestly: any regeneration produced by someone who knows what the code says is
+contaminated, which is exactly the failure the isolation rule exists to prevent.
+
 ## What it is built to make awkward
 
 Four migrations, chosen because each is a case that only exists once there are

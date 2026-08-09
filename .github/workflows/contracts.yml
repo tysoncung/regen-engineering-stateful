@@ -39,6 +39,16 @@ jobs:
       - name: Stateful, contracts against rows this service did not create
         run: node contracts/stateful.mjs
 
+      # The split form, which is what a real Regeneration Test uses: the database
+      # has to outlive the implementation that made it. Exercised here so the two
+      # halves cannot rot separately between the rare occasions anyone runs the
+      # full protocol by hand. See REGENERATION-TEST.md.
+      - name: The populate and judge halves work independently
+        run: |
+          mkdir -p /tmp/regen
+          node contracts/stateful.mjs --populate /tmp/regen/billing.db
+          node contracts/stateful.mjs --judge /tmp/regen/billing.db
+
       # The demonstration, run as a test so it cannot quietly stop being true.
       # fixtures/wrong wipes the database at startup and passes all eighteen
       # ordinary scenarios. If it ever stops failing here, this suite has lost
