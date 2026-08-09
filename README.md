@@ -55,6 +55,19 @@ node contracts/stateful.mjs --impl fixtures/wrong/server.mjs   # exits 1
 Both halves of that comparison run in CI, so the demonstration cannot quietly
 stop being true.
 
+## The better answer, which this system cannot show
+
+A reader pointed out that the strongest fix is not a test at all: give the
+running service DML rights only, keep DDL on a separate migrator identity, and
+run migrations as an explicit deployment step. The destructive implementation
+then fails on its first statement, in production as well as in CI, rather than
+being caught afterwards by a suite somebody has to remember to run.
+
+They are right, and SQLite cannot demonstrate it: no roles, no GRANT, one file
+and whoever opens it can do anything. [ADR-003](billing/knowledge/decisions/ADR-003.md)
+records the reasoning and why it stays `draft` here, because promoting it would
+claim a property this system does not have.
+
 ## What has not been done
 
 **The Regeneration Test has never been run on this system.** The harness works
