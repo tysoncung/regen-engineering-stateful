@@ -48,6 +48,21 @@ question needs a different dataset and a different test.
 No personal data resembling anyone real. The names are chosen from people long
 dead or obviously invented.
 
+## Counting matters as much as checking
+
+Every row above is checked by an assertion that names it. That turned out not to
+be enough, and a reader spotted why: assertions that look up specific rows say
+nothing about rows nobody asked about.
+
+Deleting Prince's only payment method leaves nine of ten assertions passing. The
+null-given-name check reads his names and not his cards; nothing else mentions
+him at all.
+
+So the totals are asserted too, derived from this fixture rather than hardcoded:
+payment methods and active subscriptions across the whole dataset. A count is a
+weak assertion on its own and it covers the thing a named lookup structurally
+cannot, which is absence.
+
 ## The risk this carries
 
 A fixture can become a second source of truth about behaviour. If a rule is

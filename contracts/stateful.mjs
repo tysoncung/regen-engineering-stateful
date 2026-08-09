@@ -222,6 +222,26 @@ await check('email uniqueness still holds against rows the reader did not write'
   eq(r.status, 409, 'status')
 })
 
+// Raised by a reader on the write-up: the assertions below check specific rows
+// by id and never count anything, so a service losing rows it was not asked
+// about passes. Every subscriber id is checked above, so a lost subscriber is
+// caught; a lost payment method or subscription was not, until this.
+await check('nothing was lost that no other assertion asks about', async () => {
+  const expectedMethods = fixture.subscribers.reduce((n, s) => n + (s.payment_methods ?? []).length, 0)
+  const expectedSubs = fixture.subscribers.filter((s) => s.plan_code && !s.cancel).length
+
+  let methods = 0
+  let actives = 0
+  for (const [, id] of ids) {
+    const r = await call('GET', `/subscribers/${id}`)
+    if (r.status !== 200) throw new Error(`subscriber ${id} did not resolve`)
+    methods += r.body.payment_methods.length
+    if (r.body.subscription) actives++
+  }
+  eq(methods, expectedMethods, 'payment methods across the whole fixture')
+  eq(actives, expectedSubs, 'active subscriptions across the whole fixture')
+})
+
 await check('a subscriber whose given name is null reads back as null, not as missing', async () => {
   const r = await call('GET', `/subscribers/${ids.get('prince@example.com')}`)
   eq(r.status, 200, 'status')
